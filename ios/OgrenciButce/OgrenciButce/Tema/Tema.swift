@@ -1,125 +1,165 @@
 import SwiftUI
 
-/// Uygulamanın bütün renkleri, köşe ölçüleri ve düğme stilleri.
-/// Tasarım: "C · Açık Lavanta". Bir rengi değiştirmek için sadece bu dosyayı düzenle.
+// Tasarımdaki renkler ve yazı tipleri tek yerde.
+// Bir rengi değiştirmek istersen sadece buradan değiştirmen yeterli.
 enum Tema {
-    // MARK: - Temel renkler
-    static let zemin      = Color(hex: "#F6F2FB")   // ekran arka planı (açık lavanta)
-    static let kart       = Color.white             // kartlar ve listeler
-    static let kenar      = Color(hex: "#E6DEF2")   // kart kenarlıkları
-    static let ana        = Color(hex: "#4A3275")   // mürdüm: düğmeler, vurgular, bakiye kartı
-    static let anaUstu    = Color.white             // mürdüm zemin üstündeki yazı
-    static let yazi       = Color(hex: "#2A2140")   // normal yazı
-    static let yaziSoluk  = Color(hex: "#6B5F80")   // ikincil yazı
-    static let lavanta    = Color(hex: "#E4DAF3")   // avatar, vurgu kutuları
-    static let lavantaAcik = Color(hex: "#EDE5F8")  // simge zeminleri
+    // Renkler (tasarım tuvalindeki "Profesyonel sürüm" ile aynı)
+    static let zemin = Color(hex: 0xF7F1EA)       // ekran arka planı
+    static let kart = Color(hex: 0xFFFCF8)        // kartlar ve listeler
+    static let ana = Color(hex: 0x6B3F24)         // düğmeler, vurgu
+    static let baslik = Color(hex: 0x4E2C18)      // büyük başlıklar
+    static let yazi = Color(hex: 0x2E1F15)        // normal yazı
+    static let ikincil = Color(hex: 0x7A6555)     // açıklamalar
+    static let ucuncul = Color(hex: 0x9C8878)     // pasif sekmeler
+    static let ikonZemin = Color(hex: 0xEFE3D6)   // simge kutuları, çubuk zemini
+    static let ayirac = Color(hex: 0xE6D6C6)      // ince çizgiler
+    static let kontrolZemin = Color(hex: 0xEDE2D6) // seçici, arama kutusu
+    static let tehlike = Color(hex: 0xA3362A)     // sil, aşıldı
 
-    // MARK: - Durum renkleri
-    static let gelir      = Color(hex: "#13804F")
-    static let gelirZemin = Color(hex: "#DDF6EA")
-    static let gider      = Color(hex: "#B4233F")
-    static let giderZemin = Color(hex: "#FDE3E8")
-    static let uyari      = Color(hex: "#A04A00")   // bütçe "yaklaştı"
-    static let uyariZemin = Color(hex: "#FCEBD7")
+    // Köşe yuvarlaklıkları: sadece iki değer
+    static let kartKose: CGFloat = 16
+    static let dugmeKose: CGFloat = 12
 
-    // MARK: - Mürdüm bakiye kartının üstündeki renkler
-    static let kartUstuSoluk = Color(hex: "#DCD0F0")
-    static let gelirAcik     = Color(hex: "#8EF0C4")
-    static let giderAcik     = Color(hex: "#FFC2CE")
+    // Başlıklar: tasarımdaki Fraunces yerine şimdilik iOS'un kendi serif yazı tipi (New York).
+    // Fraunces'ı projeye eklediğimizde sadece bu satır değişecek.
+    static func baslikFontu(_ boyut: CGFloat) -> Font {
+        .system(size: boyut, weight: .semibold, design: .serif)
+    }
 
-    // MARK: - Köşe yuvarlaklıkları
-    enum Kose {
-        static let kucuk: CGFloat = 12
-        static let orta: CGFloat  = 18
-        static let buyuk: CGFloat = 24
+    // İstatistik grafiği için koyudan açığa kahve tonları
+    static let grafikRenkleri: [Color] = [
+        Color(hex: 0x4E2C18), Color(hex: 0x7B4A2C), Color(hex: 0xA8774F),
+        Color(hex: 0xCFA984), Color(hex: 0xE5D0BB), Color(hex: 0x8C6A55),
+    ]
+
+    // Üstteki gezinti çubuğu: büyük başlıklar serif ve koyu kahve.
+    // Uygulama açılırken bir kez çağrılır (OgrenciButceApp).
+    static func gezintiCubugunuAyarla() {
+        let serif = UIFont.systemFont(ofSize: 34, weight: .semibold).fontDescriptor
+            .withDesign(.serif) ?? UIFont.systemFont(ofSize: 34, weight: .semibold).fontDescriptor
+
+        let gorunum = UINavigationBarAppearance()
+        gorunum.configureWithTransparentBackground()
+        gorunum.backgroundColor = UIColor(zemin)
+        gorunum.largeTitleTextAttributes = [
+            .font: UIFont(descriptor: serif, size: 34),
+            .foregroundColor: UIColor(baslik),
+        ]
+        gorunum.titleTextAttributes = [
+            .font: UIFont.systemFont(ofSize: 17, weight: .semibold),
+            .foregroundColor: UIColor(yazi),
+        ]
+        UINavigationBar.appearance().standardAppearance = gorunum
+        UINavigationBar.appearance().scrollEdgeAppearance = gorunum
+        UINavigationBar.appearance().compactAppearance = gorunum
     }
 }
 
-// MARK: - "#RRGGBB" biçimindeki rengi Color'a çevirir
+// MARK: - Liste görünümü
+
+extension View {
+    // Listenin arka planı: krem zemin, iOS'un gri zemini yerine
+    func temaListesi() -> some View {
+        self
+            .listStyle(.insetGrouped)
+            .scrollContentBackground(.hidden)
+            .background(Tema.zemin)
+            .listSectionSpacing(16)
+    }
+
+    // Liste satırı: açık kart rengi, ince kahve ayırıcı
+    func temaSatiri() -> some View {
+        self
+            .listRowBackground(Tema.kart)
+            .listRowSeparatorTint(Tema.ayirac)
+    }
+
+    // Listede arka planı olmayan satır (seçici, ay değiştirici gibi)
+    func seffafSatir() -> some View {
+        self
+            .listRowBackground(Color.clear)
+            .listRowInsets(EdgeInsets(top: 0, leading: 0, bottom: 0, trailing: 0))
+            .listRowSeparator(.hidden)
+    }
+}
+
 extension Color {
-    init(hex: String) {
-        let temiz = hex.trimmingCharacters(in: CharacterSet(charactersIn: "#"))
-        let deger = UInt64(temiz, radix: 16) ?? 0x607D8B
+    // Color(hex: 0x6B3F24)
+    init(hex: UInt32) {
         self.init(
-            red:   Double((deger >> 16) & 0xFF) / 255,
-            green: Double((deger >> 8) & 0xFF) / 255,
-            blue:  Double(deger & 0xFF) / 255
+            red: Double((hex >> 16) & 0xFF) / 255,
+            green: Double((hex >> 8) & 0xFF) / 255,
+            blue: Double(hex & 0xFF) / 255
         )
     }
 }
 
-// MARK: - Kısayol görünüm ayarları
-extension View {
-    /// Beyaz kart: iç boşluk + yuvarlak köşe + ince lavanta kenarlık
-    func temaKart(bosluk: CGFloat = 16, kose: CGFloat = Tema.Kose.orta) -> some View {
-        self
-            .padding(bosluk)
-            .background(Tema.kart, in: RoundedRectangle(cornerRadius: kose, style: .continuous))
-            .overlay(
-                RoundedRectangle(cornerRadius: kose, style: .continuous)
-                    .stroke(Tema.kenar, lineWidth: 1)
-            )
-    }
+// MARK: - Ortak parçalar
 
-    /// Ekranın tamamını lavanta zeminle kaplar
-    func temaZemin() -> some View {
-        self
-            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
-            .background(Tema.zemin.ignoresSafeArea())
-    }
-}
-
-// MARK: - Düğme stilleri
-
-/// Mürdüm ana düğme ("Devam", "Kaydet", "Kayıt ol")
-struct AnaDugme: ButtonStyle {
-    @Environment(\.isEnabled) private var aktif
+// Ana düğme: koyu kahve zemin, beyaz yazı
+struct AnaDugmeStili: ButtonStyle {
+    var yukleniyor = false
 
     func makeBody(configuration: Configuration) -> some View {
-        configuration.label
-            .font(.headline)
-            .foregroundStyle(Tema.anaUstu)
-            .frame(maxWidth: .infinity)
-            .frame(height: 54)
-            .background(Tema.ana, in: RoundedRectangle(cornerRadius: Tema.Kose.orta, style: .continuous))
-            .scaleEffect(configuration.isPressed ? 0.97 : 1)
-            .opacity(aktif ? (configuration.isPressed ? 0.85 : 1) : 0.45)
-            .animation(.easeOut(duration: 0.15), value: configuration.isPressed)
-    }
-}
-
-/// Yazı görünümlü ikincil düğme ("Zaten hesabım var", "Atla")
-struct IkinciDugme: ButtonStyle {
-    func makeBody(configuration: Configuration) -> some View {
-        configuration.label
-            .font(.subheadline.weight(.semibold))
-            .foregroundStyle(Tema.ana)
-            .frame(maxWidth: .infinity)
-            .frame(height: 48)
-            .opacity(configuration.isPressed ? 0.6 : 1)
-    }
-}
-
-// MARK: - Önizleme (Xcode'un sağ tarafındaki Canvas'ta görünür)
-#Preview("Tema") {
-    VStack(spacing: 16) {
-        VStack(alignment: .leading, spacing: 6) {
-            Text("Toplam bakiye").font(.footnote).foregroundStyle(Tema.kartUstuSoluk)
-            Text("6.842,50 ₺").font(.system(size: 38, weight: .bold))
+        ZStack {
+            if yukleniyor {
+                ProgressView().tint(.white)
+            } else {
+                configuration.label
+            }
         }
-        .foregroundStyle(Tema.anaUstu)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .padding(22)
-        .background(Tema.ana, in: RoundedRectangle(cornerRadius: Tema.Kose.buyuk, style: .continuous))
-
-        Text("Beyaz kart örneği")
-            .foregroundStyle(Tema.yazi)
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .temaKart()
-
-        Button("Devam") {}.buttonStyle(AnaDugme())
-        Button("Zaten hesabım var") {}.buttonStyle(IkinciDugme())
+        .font(.body.weight(.semibold))
+        .foregroundStyle(.white)
+        .frame(maxWidth: .infinity, minHeight: 52)
+        .background(Tema.ana.opacity(configuration.isPressed ? 0.85 : 1),
+                    in: RoundedRectangle(cornerRadius: Tema.dugmeKose))
     }
-    .padding(22)
-    .temaZemin()
+}
+
+// Kart görünümü: açık zemin, 16 köşe
+struct KartModifier: ViewModifier {
+    var ic: CGFloat = 16
+
+    func body(content: Content) -> some View {
+        content
+            .padding(ic)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .background(Tema.kart, in: RoundedRectangle(cornerRadius: Tema.kartKose))
+    }
+}
+
+extension View {
+    func kart(ic: CGFloat = 16) -> some View { modifier(KartModifier(ic: ic)) }
+}
+
+// Kategori ya da hesap simgesi: açık kahve kutu içinde SF Symbol
+struct SimgeKutusu: View {
+    let sembol: String
+    var boyut: CGFloat = 36
+
+    var body: some View {
+        Image(systemName: sembol)
+            .font(.system(size: boyut * 0.5, weight: .medium))
+            .foregroundStyle(Tema.ana)
+            .frame(width: boyut, height: boyut)
+            .background(Tema.ikonZemin, in: RoundedRectangle(cornerRadius: boyut * 0.28))
+    }
+}
+
+// İnce ilerleme çubuğu (bütçe, hedef)
+struct IlerlemeCubugu: View {
+    let oran: Double        // 0...1
+    var renk: Color = Tema.ana
+    var yukseklik: CGFloat = 6
+
+    var body: some View {
+        GeometryReader { g in
+            ZStack(alignment: .leading) {
+                Capsule().fill(Tema.ikonZemin)
+                Capsule().fill(renk)
+                    .frame(width: g.size.width * min(max(oran, 0), 1))
+            }
+        }
+        .frame(height: yukseklik)
+    }
 }

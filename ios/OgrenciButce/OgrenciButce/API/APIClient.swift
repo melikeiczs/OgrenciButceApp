@@ -1,75 +1,101 @@
 import Foundation
 
-/// API'den gelen hata (ör. "E-posta veya şifre hatalı")
+// API'den gelen hata. Sunucu { "hata": "..." } gönderir; o mesaj kullanıcıya gösterilir.
 struct APIHatasi: LocalizedError {
     let mesaj: String
-    var durumKodu: Int? = nil
+    let durumKodu: Int
+
     var errorDescription: String? { mesaj }
+    var oturumBitti: Bool { durumKodu == 401 }
 }
 
-/// Node.js API ile konuşan sınıf. JSON gönderir, JWT token ile yetkilendirir.
+private struct HataGovdesi: Decodable {
+    let hata: String
+}
+
+// Bütün ağ istekleri buradan geçer.
+// - Alan adları otomatik çevrilir: Swift'teki "islemTarihi" <-> API'deki "islem_tarihi"
+// - Giriş yapılmışsa her isteğe "Authorization: Bearer <token>" eklenir
 final class APIClient {
+    static let shared = APIClient()
+
+    // Giriş yapınca AppState doldurur, çıkışta boşaltır
     var token: String?
 
-    /// Token geçersiz olursa (401) çağrılır; kullanıcı giriş ekranına döner
-    var yetkisizOlunca: (() -> Void)?
+    // Sunucu 401 döndürürse (oturum süresi doldu) AppState'e haber vermek için
+    var oturumBittiginde: (() -> Void)?
 
     private let oturum: URLSession = {
         let ayar = URLSessionConfiguration.default
-        ayar.timeoutIntervalForRequest = 15
+        ayar.timeoutIntervalForRequest = 20
         return URLSession(configuration: ayar)
     }()
 
-    /// API'deki "kategori_adi" gibi alanları Swift'te "kategoriAdi" olarak okur
     private let cozucu: JSONDecoder = {
         let d = JSONDecoder()
         d.keyDecodingStrategy = .convertFromSnakeCase
         return d
     }()
 
-    // MARK: - Kullanılacak metotlar
+    private let kodlayici: JSONEncoder = {
+        let e = JSONEncoder()
+        e.keyEncodingStrategy = .convertToSnakeCase
+        return e
+    }()
 
-    func get<T: Decodable>(_ yol: String, sorgu: [String: String] = [:]) async throws -> T {
-        try coz(try await istek("GET", yol, sorgu: sorgu))
+    private init() {}
+
+    // JSON döndüren istekler. Örnek:
+    //   let hesaplar: [Hesap] = try await APIClient.shared.getir("hesaplar")
+    func getir<T: Decodable>(
+        _ yol: String,
+        metot: String = "GET",
+        sorgu: [String: String] = [:],
+        govde: (any Encodable)? = nil
+    ) async throws -> T {
+        let veri = try await gonder(yol, metot: metot, sorgu: sorgu, govde: govde)
+        do {
+            return try cozucu.decode(T.self, from: veri)
+        } catch {
+            #if DEBUG
+            print("Çözümleme hatası (\(yol)):", error)
+            #endif
+            throw APIHatasi(mesaj: "Sunucudan beklenmeyen bir cevap geldi", durumKodu: 0)
+        }
     }
 
-    func post<T: Decodable>(_ yol: String, _ govde: [String: Any] = [:]) async throws -> T {
-        try coz(try await istek("POST", yol, govde: govde))
+    // Cevabı önemsiz olan istekler (DELETE gibi, 204 döner)
+    func calistir(_ yol: String, metot: String, govde: (any Encodable)? = nil) async throws {
+        _ = try await gonder(yol, metot: metot, sorgu: [:], govde: govde)
     }
 
-    func put<T: Decodable>(_ yol: String, _ govde: [String: Any]) async throws -> T {
-        try coz(try await istek("PUT", yol, govde: govde))
-    }
-
-    func sil(_ yol: String) async throws {
-        _ = try await istek("DELETE", yol)
-    }
-
-    /// JSON değil ham veri döndüren adresler için (ör. profil fotoğrafı)
+    // Ham veri (profil fotoğrafı gibi)
     func veriGetir(_ yol: String) async throws -> Data {
-        try await istek("GET", yol)
+        try await gonder(yol, metot: "GET", sorgu: [:], govde: nil)
     }
 
-    // MARK: - İç işleyiş
-
-    private func istek(_ metot: String, _ yol: String,
-                       sorgu: [String: String] = [:], govde: [String: Any]? = nil) async throws -> Data {
-        guard var parcalar = URLComponents(string: Config.apiAdresi + yol) else {
-            throw APIHatasi(mesaj: "Geçersiz adres")
-        }
+    private func gonder(
+        _ yol: String,
+        metot: String,
+        sorgu: [String: String],
+        govde: (any Encodable)?
+    ) async throws -> Data {
+        var adres = Config.apiAdresi.appending(path: yol)
         if !sorgu.isEmpty {
-            parcalar.queryItems = sorgu.map { URLQueryItem(name: $0.key, value: $0.value) }
+            adres = adres.appending(queryItems: sorgu
+                .sorted { $0.key < $1.key }
+                .map { URLQueryItem(name: $0.key, value: $0.value) })
         }
-        guard let adres = parcalar.url else { throw APIHatasi(mesaj: "Geçersiz adres") }
 
         var istek = URLRequest(url: adres)
         istek.httpMethod = metot
-        istek.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        istek.setValue("application/json", forHTTPHeaderField: "Accept")
         if let token {
             istek.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
         }
         if let govde {
-            istek.httpBody = try JSONSerialization.data(withJSONObject: govde)
+            istek.setValue("application/json", forHTTPHeaderField: "Content-Type")
+            istek.httpBody = try kodlayici.encode(govde)
         }
 
         let veri: Data
@@ -77,27 +103,17 @@ final class APIClient {
         do {
             (veri, yanit) = try await oturum.data(for: istek)
         } catch {
-            throw APIHatasi(mesaj: "Sunucuya bağlanılamadı. İnternet bağlantını kontrol et.")
+            throw APIHatasi(mesaj: "Sunucuya bağlanılamadı. İnternet bağlantını kontrol et.", durumKodu: 0)
         }
 
         let kod = (yanit as? HTTPURLResponse)?.statusCode ?? 0
-        if (200..<300).contains(kod) { return veri }
-
-        // API hataları { "hata": "mesaj" } biçiminde gelir
-        let json = (try? JSONSerialization.jsonObject(with: veri)) as? [String: Any]
-        let mesaj = json?["hata"] as? String ?? "Beklenmeyen hata (\(kod))"
-        if kod == 401, token != nil { yetkisizOlunca?() }
-        throw APIHatasi(mesaj: mesaj, durumKodu: kod)
-    }
-
-    private func coz<T: Decodable>(_ veri: Data) throws -> T {
-        do {
-            return try cozucu.decode(T.self, from: veri)
-        } catch {
-            #if DEBUG
-            print("JSON çözümleme hatası:", error)
-            #endif
-            throw APIHatasi(mesaj: "Sunucudan gelen veri okunamadı")
+        guard (200..<300).contains(kod) else {
+            let mesaj = (try? cozucu.decode(HataGovdesi.self, from: veri))?.hata ?? "Bir hata oluştu (\(kod))"
+            if kod == 401, token != nil {
+                oturumBittiginde?()
+            }
+            throw APIHatasi(mesaj: mesaj, durumKodu: kod)
         }
+        return veri
     }
 }

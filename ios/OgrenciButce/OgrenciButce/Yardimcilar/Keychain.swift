@@ -1,13 +1,14 @@
 import Foundation
 import Security
 
-/// Oturum anahtarını iPhone'un güvenli kasasında (Keychain) saklar
+// Giriş anahtarı (JWT) iPhone'un şifreli Anahtar Zinciri'nde (Keychain) saklanır.
+// UserDefaults'a yazmıyoruz, çünkü orası şifreli değil.
 enum Keychain {
-    private static let servis = "com.melike.OgrenciButce"
-    private static let hesap = "oturumAnahtari"
+    private static let servis = "OgrenciButce"
+    private static let hesap = "jwt"
 
-    static func kaydet(_ token: String) {
-        sil()   // varsa eskisini kaldır
+    static func tokenKaydet(_ token: String) {
+        tokenSil()
         let sorgu: [String: Any] = [
             kSecClass as String: kSecClassGenericPassword,
             kSecAttrService as String: servis,
@@ -18,7 +19,7 @@ enum Keychain {
         SecItemAdd(sorgu as CFDictionary, nil)
     }
 
-    static func oku() -> String? {
+    static func tokenOku() -> String? {
         let sorgu: [String: Any] = [
             kSecClass as String: kSecClassGenericPassword,
             kSecAttrService as String: servis,
@@ -32,7 +33,7 @@ enum Keychain {
         return String(data: veri, encoding: .utf8)
     }
 
-    static func sil() {
+    static func tokenSil() {
         let sorgu: [String: Any] = [
             kSecClass as String: kSecClassGenericPassword,
             kSecAttrService as String: servis,
